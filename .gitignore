@@ -1,0 +1,33 @@
+# Dependencies & Package Managers
+/frontend/node_modules/
+/frontend/.next/
+/frontend/out/
+/frontend/build/
+/frontend/.vercel/
+/frontend/*.tsbuildinfo
+/frontend/next-env.d.ts
+
+# Rust Smart Contract Build Targets
+/contract/target/
+/contract/target_custom/debug/
+/contract/target_custom/release/
+# Note: Root files in /contract/target_custom/ are explicitly tracked so that pre-compiled WASM and JSON ABI files are preserved!
+
+# Operating System & IDE Configs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.log
+
+# Sensitive Environment Configurations
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
