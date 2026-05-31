@@ -100,10 +100,38 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
   const [vaultBalance, setVaultBalance] = useState(0.00);    
   const [allowance, setAllowance] = useState(0.00);        
 
+  // Offline Sandbox Mock States (keeps distinct balances for Alice and Bob when offline)
+  const [mockAliceNative, setMockAliceNative] = useState(500.00);
+  const [mockAliceVault, setMockAliceVault] = useState(0.00);
+  const [mockAliceAllowance, setMockAliceAllowance] = useState(0.00);
+  
+  const [mockBobNative, setMockBobNative] = useState(150.00);
+  const [mockBobVault, setMockBobVault] = useState(45.00);
+  const [mockBobAllowance, setMockBobAllowance] = useState(100.00);
+
   // Oracle & Business metrics
   const [oraclePrice, setOraclePrice] = useState(0.50); // 1 POT = $0.50
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([
+    { planId: 1, merchantWallet: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", name: "Premium Enterprise SaaS", usdPrice: 29.99, periodDuration: 2592000 },
+    { planId: 2, merchantWallet: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", name: "Developer Sandbox Tier", usdPrice: 9.99, periodDuration: 2592000 }
+  ]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([
+    { subscriberWallet: "5FHneW46xGXgs5mUqt2m6v14G5245FcdbMrw5bpxfRXKy8OP", planId: 2, planName: "Developer Sandbox Tier", nextPaymentDue: Math.floor(Date.now() / 1000) + 1296000, active: true, usdPrice: 9.99 }
+  ]);
+
+  // Synchronize mock balances based on active address when offline
+  useEffect(() => {
+    if (blockchainConnected) return;
+    if (activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY') {
+      setNativeBalance(mockAliceNative);
+      setVaultBalance(mockAliceVault);
+      setAllowance(mockAliceAllowance);
+    } else {
+      setNativeBalance(mockBobNative);
+      setVaultBalance(mockBobVault);
+      setAllowance(mockBobAllowance);
+    }
+  }, [blockchainConnected, activeAddress, mockAliceNative, mockAliceVault, mockAliceAllowance, mockBobNative, mockBobVault, mockBobAllowance]);
   
   // API Refs to prevent dual initializations in react strict mode
   const apiRef = useRef<ApiPromise | null>(null);
@@ -460,7 +488,15 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 1. Claim Faucet
   const claimFaucet = async () => {
-    if (!blockchainConnected || !apiRef.current) return;
+    if (!blockchainConnected || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      if (activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY') {
+        setMockAliceNative(prev => prev + 150.00);
+      } else {
+        setMockBobNative(prev => prev + 150.00);
+      }
+      return;
+    }
     try {
       const api = apiRef.current;
       const signerMeta = await getTxKeyPair() as any;
@@ -489,7 +525,19 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 2. Deposit Funds into Vault Escrow
   const depositFunds = async (amount: number): Promise<boolean> => {
-    if (!blockchainConnected || !contractRef.current || !apiRef.current) return false;
+    if (!blockchainConnected || !contractRef.current || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      if (activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY') {
+        if (mockAliceNative < amount) return false;
+        setMockAliceNative(prev => prev - amount);
+        setMockAliceVault(prev => prev + amount);
+      } else {
+        if (mockBobNative < amount) return false;
+        setMockBobNative(prev => prev - amount);
+        setMockBobVault(prev => prev + amount);
+      }
+      return true;
+    }
     try {
       const api = apiRef.current;
       const contract = contractRef.current;
@@ -526,7 +574,19 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 3. Withdraw Funds from Vault Escrow
   const withdrawFunds = async (amount: number): Promise<boolean> => {
-    if (!blockchainConnected || !contractRef.current || !apiRef.current) return false;
+    if (!blockchainConnected || !contractRef.current || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      if (activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY') {
+        if (mockAliceVault < amount) return false;
+        setMockAliceVault(prev => prev - amount);
+        setMockAliceNative(prev => prev + amount);
+      } else {
+        if (mockBobVault < amount) return false;
+        setMockBobVault(prev => prev - amount);
+        setMockBobNative(prev => prev + amount);
+      }
+      return true;
+    }
     try {
       const api = apiRef.current;
       const contract = contractRef.current;
@@ -561,7 +621,15 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 4. Approve Spender Allowance (approve_allowance)
   const approveAllowance = async (amount: number): Promise<boolean> => {
-    if (!blockchainConnected || !contractRef.current || !apiRef.current) return false;
+    if (!blockchainConnected || !contractRef.current || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      if (activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY') {
+        setMockAliceAllowance(amount);
+      } else {
+        setMockBobAllowance(amount);
+      }
+      return true;
+    }
     try {
       const api = apiRef.current;
       const contract = contractRef.current;
@@ -597,7 +665,19 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 5. Create Subscription Plan (create_plan)
   const createPlan = async (name: string, usdPrice: number): Promise<number> => {
-    if (!blockchainConnected || !contractRef.current || !apiRef.current) return 0;
+    if (!blockchainConnected || !contractRef.current || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      const mockId = plans.length + 1;
+      const newPlan: Plan = {
+        planId: mockId,
+        merchantWallet: activeAddress,
+        name,
+        usdPrice,
+        periodDuration: 30 * 24 * 60 * 60,
+      };
+      setPlans(prev => [...prev, newPlan]);
+      return mockId;
+    }
     try {
       const api = apiRef.current;
       const contract = contractRef.current;
@@ -645,7 +725,46 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
   // 6. Subscribe to Plan
   const subscribeToPlan = async (planId: number): Promise<{ success: boolean; error?: string; txHash?: string }> => {
     if (!blockchainConnected || !contractRef.current || !apiRef.current) {
-      return { success: false, error: "Blockchain connection offline." };
+      // Offline sandbox simulation fallback
+      const plan = plans.find(p => p.planId === planId);
+      if (!plan) return { success: false, error: "Plan not found in contract register." };
+      
+      const potCost = plan.usdPrice / oraclePrice;
+      const isAlice = activeAddress === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+      const currentVault = isAlice ? mockAliceVault : mockBobVault;
+      const currentAllowance = isAlice ? mockAliceAllowance : mockBobAllowance;
+      
+      if (currentVault < potCost) {
+        return { success: false, error: "Insufficient Vault Balance: Please deposit POT tokens first." };
+      }
+      if (currentAllowance < potCost) {
+        return { success: false, error: "Insufficient Allowance: Please approve the spender allowance." };
+      }
+      
+      // Deduct mock vault balance and allowance
+      if (isAlice) {
+        setMockAliceVault(prev => prev - potCost);
+        setMockAliceAllowance(prev => prev - potCost);
+      } else {
+        setMockBobVault(prev => prev - potCost);
+        setMockBobAllowance(prev => prev - potCost);
+      }
+      
+      // Add subscription
+      const newSub: Subscription = {
+        subscriberWallet: activeAddress,
+        planId,
+        planName: plan.name,
+        nextPaymentDue: Math.floor(Date.now() / 1000) + plan.periodDuration,
+        active: true,
+        usdPrice: plan.usdPrice
+      };
+      
+      setSubscriptions(prev => [...prev, newSub]);
+      return { 
+        success: true, 
+        txHash: "0x" + Math.random().toString(16).substring(2, 10).toUpperCase() + "..." 
+      };
     }
     try {
       const api = apiRef.current;
@@ -692,7 +811,40 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
   // 7. Process Recurring Payment (process_payment)
   const processRecurringPayment = async (subscriber: string, planId: number): Promise<{ success: boolean; error?: string }> => {
     if (!blockchainConnected || !contractRef.current || !apiRef.current) {
-      return { success: false, error: "Blockchain connection offline." };
+      // Offline sandbox simulation fallback
+      const plan = plans.find(p => p.planId === planId);
+      if (!plan) return { success: false, error: "Plan not found." };
+      
+      const potCost = plan.usdPrice / oraclePrice;
+      const isAlice = subscriber === '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+      const currentVault = isAlice ? mockAliceVault : mockBobVault;
+      const currentAllowance = isAlice ? mockAliceAllowance : mockBobAllowance;
+      
+      const subIndex = subscriptions.findIndex(s => s.subscriberWallet === subscriber && s.planId === planId);
+      if (subIndex === -1) return { success: false, error: "Subscription not found." };
+      
+      if (currentVault < potCost) {
+        // Deactivate subscription on insufficient vault balance
+        setSubscriptions(prev => prev.map((s, idx) => idx === subIndex ? { ...s, active: false } : s));
+        return { success: false, error: "Insufficient Vault Balance: Billing suspended." };
+      }
+      if (currentAllowance < potCost) {
+        return { success: false, error: "Insufficient Allowance: Contract not authorized to pull billing POT." };
+      }
+      
+      // Deduct mock vault balance and allowance of the subscriber
+      if (isAlice) {
+        setMockAliceVault(prev => prev - potCost);
+        setMockAliceAllowance(prev => prev - potCost);
+      } else {
+        setMockBobVault(prev => prev - potCost);
+        setMockBobAllowance(prev => prev - potCost);
+      }
+      
+      // Extend the due date by 30 days (simulation)
+      setSubscriptions(prev => prev.map((s, idx) => idx === subIndex ? { ...s, nextPaymentDue: s.nextPaymentDue + plan.periodDuration } : s));
+      
+      return { success: true };
     }
     try {
       const api = apiRef.current;
@@ -738,7 +890,11 @@ export const Web3Provider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 8. Update Mock Oracle Price feed (update_price_feed - Admin-only)
   const updateOraclePrice = async (newPrice: number): Promise<boolean> => {
-    if (!blockchainConnected || !contractRef.current || !apiRef.current) return false;
+    if (!blockchainConnected || !contractRef.current || !apiRef.current) {
+      // Offline sandbox simulation fallback
+      setOraclePrice(newPrice);
+      return true;
+    }
     try {
       const api = apiRef.current;
       const contract = contractRef.current;
